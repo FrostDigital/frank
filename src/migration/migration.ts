@@ -6,6 +6,7 @@ import { Migration4 } from "./migrations/migration_4";
 import { Migration5 } from "./migrations/migration_5";
 import { Migration6 } from "./migrations/migration_6";
 import { Migration7 } from "./migrations/migration_7";
+import { Migration8 } from "./migrations/migration_8";
 
 export async function Migrate(){
     let migrations = await collections.migration.findMany({});
@@ -16,6 +17,7 @@ export async function Migrate(){
     if(!migrations.find(p=>p.version === 5))  await Migration5();
     if(!migrations.find(p=>p.version === 6))  await Migration6();
     if(!migrations.find(p=>p.version === 7))  await Migration7();
+    if(!migrations.find(p=>p.version === 8))  await Migration8();
         
 
 }

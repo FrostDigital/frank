@@ -29,6 +29,13 @@ cd cli
 npx ts-node frank.ts user-create john.doe@frank.app "John Doe" "admin"
 ```
 
+To create the first admin with a password instead of e-mail sign in (requires `AUTH_PASSWORD_LOGIN=true` on the server):
+
+```bash
+npx ts-node frank.ts user-create john.doe@frank.app "John Doe" "admin" --password "s3cret-pass" --username john.doe
+npx ts-node frank.ts user-set-password john.doe@frank.app "new-s3cret-pass"   # set or reset password for an existing user
+```
+
 ## Environment variables
 
 | Variable                       | Description                                                                                                                |
@@ -56,6 +63,7 @@ npx ts-node frank.ts user-create john.doe@frank.app "John Doe" "admin"
 | EMAIL_DEFAULT_LANGUAGE         | Default language to use for emails, defaults to en                                                                         |
 | BRANDING_FRANK                 | Brand name to use for Frank, defaults to Frank                                                                             |
 | FOLDER_DELETE_MODE             | How content cascades on folder deletion (DETACH, CASCADE, or PROMPT). Defaults to DETACH                                   |
+| AUTH_PASSWORD_LOGIN            | Set to `true` to allow users to sign in with username (or e-mail) + password. Admins pick the sign in method per user. Defaults to false (e-mail code only) |
 
 ## Theme Environment variables
 

@@ -34,7 +34,8 @@ import { Trash } from "react-feather"
 
 import { PutUserItemRequest, PutUserItemResponse } from "@/app/api/user/[userid]/put"
 import { Empty } from "@/components/Empty"
-import { UserRole } from "@/models/user"
+import { PasswordSchema, UserAuthMethod, UserRole, UsernameSchema } from "@/models/user"
+import { getRuntimeConfig } from "@/lib/runtimeConfig"
 import { apiClient } from "@/networking/ApiClient"
 import { useUser } from "@/networking/hooks/user"
 import { z } from "zod"
@@ -49,6 +50,12 @@ export default function Home({ params }: { params: { userid: string } }) {
     const [name, setName] = useState<string>("")
     const [role, setRole] = useState<string>("editor")
     const [email, setEmail] = useState<string>("")
+    const [authMethod, setAuthMethod] = useState<UserAuthMethod>("otp")
+    const [username, setUsername] = useState<string>("")
+    const [password, setPassword] = useState<string>("")
+    const [passwordLoginEnabled, setPasswordLoginEnabled] = useState<boolean>(false)
+    const [usernameValid, setUsernameValid] = useState<boolean>(true)
+    const [passwordValid, setPasswordValid] = useState<boolean>(true)
 
     const [isLoading, setIsLoading] = useState(true)
     const toast = useToast()
@@ -59,6 +66,7 @@ export default function Home({ params }: { params: { userid: string } }) {
 
     useEffect(() => {
         hideMainMenu()
+        getRuntimeConfig().then((config) => setPasswordLoginEnabled(config.PASSWORD_LOGIN_ENABLED))
         return () => {
             showMainMenu()
         }
@@ -68,6 +76,9 @@ export default function Home({ params }: { params: { userid: string } }) {
         setName(user.name)
         setEmail(user.email)
         setRole(user.role)
+        setAuthMethod(user.authMethod || "otp")
+        setUsername(user.username || "")
+        setPassword("")
         setIsLoading(false)
     }, [user])
 
@@ -82,6 +93,13 @@ export default function Home({ params }: { params: { userid: string } }) {
                     email,
                     role: role as UserRole,
                     enabled,
+                    ...(passwordLoginEnabled
+                        ? {
+                              authMethod,
+                              username: username.trim().toLowerCase(),
+                              password,
+                          }
+                        : {}),
                 },
                 isAuthRequired: true,
             })
@@ -99,7 +117,7 @@ export default function Home({ params }: { params: { userid: string } }) {
             setIsSaveLoading(false)
             if (ex.code === 409) {
                 toast({
-                    title: "User with that email already exists",
+                    title: "User with that email or username already exists",
                     status: "warning",
                     position: "bottom-right",
                 })
@@ -226,6 +244,7 @@ export default function Home({ params }: { params: { userid: string } }) {
                         onNeutral={() => {
                             router.back()
                         }}
+                        positiveDisabled={passwordLoginEnabled && (!usernameValid || !passwordValid)}
                         onPositive={async () => {
                             await save()
                         }}
@@ -262,8 +281,48 @@ export default function Home({ params }: { params: { userid: string } }) {
                                             ]}
                                         ></TextInput>
                                     </Box>
-                                    <Box w="50%"></Box>
+                                    <Box w="50%">
+                                        {passwordLoginEnabled && (
+                                            <TextInput
+                                                value={authMethod}
+                                                onChange={(value) => setAuthMethod(value as UserAuthMethod)}
+                                                subject="Sign in method"
+                                                type="select"
+                                                options={[
+                                                    { key: "otp", text: "Code sent to e-mail" },
+                                                    { key: "password", text: "Username and password" },
+                                                ]}
+                                            ></TextInput>
+                                        )}
+                                    </Box>
                                 </HStack>
+
+                                {passwordLoginEnabled && authMethod === "password" && (
+                                    <HStack spacing={20} w="100%" alignItems="flex-start">
+                                        <Box w="50%">
+                                            <TextInput
+                                                value={username}
+                                                subject="Username"
+                                                description="Optional. The user can always sign in with their e-mail address as well."
+                                                onChange={setUsername}
+                                                onValidation={setUsernameValid}
+                                                validate={UsernameSchema.or(z.literal(""))}
+                                                placeholder="john.doe"
+                                            ></TextInput>
+                                        </Box>
+                                        <Box w="50%">
+                                            <TextInput
+                                                value={password}
+                                                subject="New password"
+                                                description={user!.authMethod === "password" ? "Leave empty to keep the current password. Minimum 8 characters." : "Minimum 8 characters."}
+                                                type="password"
+                                                onChange={setPassword}
+                                                onValidation={setPasswordValid}
+                                                validate={PasswordSchema.or(z.literal(""))}
+                                            ></TextInput>
+                                        </Box>
+                                    </HStack>
+                                )}
 
                                 <Box w="100%">
                                     <Box mb={5}>Spaces</Box>

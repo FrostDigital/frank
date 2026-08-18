@@ -1,6 +1,7 @@
 import AddedToSpace from "@/emails/addedToSpace"
 import LoginEmail from "@/emails/login"
 import { WelcomeNewUserEmail } from "@/emails/welcomeNewUser"
+import { WelcomeNewUserPasswordEmail } from "@/emails/welcomeNewUserPassword"
 import WelcomeNewUserNewSpaceEmail from "@/emails/welcomeNewUserNewSpace"
 import { languages } from "@/languages/languages"
 import { render } from "@react-email/render"
@@ -89,4 +90,21 @@ export function sendAddedToNewSpace(space: string, to: string) {
 
     const html = render(<AddedToSpace space={space} url={`${process.env.PUBLIC_URL}` || ""} language={language}></AddedToSpace>)
     sendEmail(getPhrase("email_addedtospace_subject"), html, to)
+}
+
+export function sendWelcomeNewUserPassword(to: string) {
+
+    const language = process.env.EMAIL_DEFAULT_LANGUAGE || "en"
+    //@ts-ignore
+    let lang = languages[language]
+    if(!lang) lang= languages.en;
+
+    function getPhrase(phraseId : string){
+        const frank = process.env.BRANDING_FRANK ||  "Frank"
+        let value = lang?.phrases[phraseId]  || ""
+        return value.replace("{frank}", frank)
+    }
+
+    const html = render(<WelcomeNewUserPasswordEmail url={`${process.env.PUBLIC_URL}/login` || ""} language={language}></WelcomeNewUserPasswordEmail>)
+    sendEmail(getPhrase("email_welcomenewuser_password_subject"), html, to)
 }

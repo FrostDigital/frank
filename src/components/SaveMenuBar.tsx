@@ -11,7 +11,8 @@ export function SaveMenuBar({
     neutralText,
     children,
     positiveLoading = false,
-    neutralLoading = false
+    neutralLoading = false,
+    positiveDisabled = false,
 }: {
     onPositive?: () => void
     onNeutral?: () => void
@@ -21,6 +22,7 @@ export function SaveMenuBar({
     children: React.ReactNode
     positiveLoading?: boolean
     neutralLoading?: boolean
+    positiveDisabled?: boolean
 }) {
     const theme = useContext(ThemeContext);
     return (
@@ -42,7 +44,7 @@ export function SaveMenuBar({
                                 </Button>
                             )}
                             {positiveText && (
-                                <Button colorScheme="green" minW="120px" onClick={onPositive} isLoading={positiveLoading}>
+                                <Button colorScheme="green" minW="120px" onClick={onPositive} isLoading={positiveLoading} isDisabled={positiveDisabled}>
                                     {positiveText}
                                 </Button>
                             )}

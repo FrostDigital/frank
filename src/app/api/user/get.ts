@@ -2,7 +2,7 @@ import { returnError, returnJSON, returnNotFound, withRequestBody, withUser } fr
 import { Permissions, dbCollection, errorCodes } from "@/lib/constants"
 import { z } from "zod"
 import getClientPromise from "@/lib/mongodb"
-import { User, UserSchema } from "@/models/user"
+import { User, UserSchema, toPublicUser } from "@/models/user"
 import { WithId } from "mongodb"
 import { jwtType, sign, verify } from "@/lib/jwt"
 import { v4 as uuidv4 } from "uuid"
@@ -17,7 +17,7 @@ export type GetUserResponse = z.infer<typeof GetUserResponseSchema>
 
 export async function GET(req: Request) {
     return await withUser(req, "admin", async (user) => {
-        const users = (await collections.user.findMany({ type: "user" })).sort((u1, u2) => {
+        const users = (await collections.user.findMany({ type: "user" })).map(toPublicUser).sort((u1, u2) => {
             if (u1.email > u2.email) return 1;
             if (u1.email < u2.email) return -1;
             return 0;

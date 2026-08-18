@@ -4,180 +4,146 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Frank is a headless CMS built with Next.js 13 (App Router), TypeScript, MongoDB, and Chakra UI. It provides both a management portal and multiple REST APIs for content management and delivery.
+Frank is a headless CMS built with Next.js 13 (App Router), TypeScript, MongoDB, and Chakra UI. It provides a management portal plus three REST APIs (Management, Space, Content) with auto-generated OpenAPI docs.
 
 ## Development Commands
 
-### Running the Application
 ```bash
 npm run dev          # Start development server on http://localhost:3000
-npm run build        # Build for production
+npm run build        # Production build (also the fastest full type-check of the project)
 npm start            # Start production server
-npm run lint         # Run ESLint
+npm run lint         # next lint
 ```
 
+There is no test framework or test suite in this repo. Verify changes with `npm run build` (type errors fail the build) and by running the app.
+
+Formatting: Prettier via `.prettierrc` — 4-space indent, no semicolons, double quotes, `printWidth: 180`, `trailingComma: es5`. Match this style in edits.
+
 ### CLI Tool (User Management)
-Located in `cli/` directory. Requires `.env` file with `MONGO_URL`.
+Located in `cli/`. Requires its own `.env` file with `MONGO_URL`.
 
 ```bash
 cd cli
-npx ts-node frank.ts user-create <email> <name> <role>
-# Example: npx ts-node frank.ts user-create john.doe@frank.app "John Doe" "admin"
-# Roles: admin | user
+npx ts-node frank.ts user-create <email> <name> <role> [--password <pw>] [--username <name>]   # role: admin | user
+npx ts-node frank.ts user-set-password <email> <password> [--username <name>]
 ```
+
+### Versioning
+`src/version.ts` exports `APP_VERSION` (shown in portal Settings). Bump it and add an entry to `CHANGELOG.md` when releasing.
 
 ## Environment Configuration
 
-Create `.env` file in project root with the following required variables:
+`.env` in project root. See `README.md` for the full table with descriptions. Required groups:
 
-- `NODE_ENV` - development or production
-- `MONGO_URL` - MongoDB connection string
-- `JWT_SIGNINGKEY` - Key for signing JWT tokens
-- `JWT_LOGIN_EXPIRES_IN` - Login token expiration (e.g., "1h")
-- `JWT_AUTHTOKEN_EXPIRES_IN` - Auth token expiration (e.g., "24h")
-- `EMAIL_SERVER_HOST`, `EMAIL_SERVER_PORT`, `EMAIL_SERVER_USER`, `EMAIL_SERVER_PASSWORD` - SMTP configuration
-- `EMAIL_FROM` - Default email sender address
-- `EMAIL_DEFAULT_LANGUAGE` - Default language for emails (defaults to "en")
-- `OPENAI_APIKEY` - OpenAI API key for AI features
-- `OPENAI_MODEL` - OpenAI model (e.g., "gpt-3.5-turbo")
-- `PUBLIC_URL` - Frank server URL
-- `S3_ACCESSKEYID`, `S3_SECRETACCESSKEY`, `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION` - S3 storage configuration (AWS or compatible services)
-- `S3_PREFIX` - URL prefix for uploaded files (e.g., "frank-files/")
-- `S3_ACL` - ACL for uploaded files
-- `S3_LOCATIONTEMPLATE` - Template to override S3 location URL format ({path} will be replaced)
-- `BRANDING_FRANK` - Custom brand name (defaults to "Frank")
-- `FOLDER_DELETE_MODE` - Content cascade behavior on folder deletion: DETACH (default), CASCADE, or PROMPT
-- `THEME_BLUE_*`, `THEME_GREEN_*`, `THEME_RED_*` (50-900) - Custom theme color palette
-- `THEME_HORIZONTAL_LOGO`, `THEME_VERTICAL_LOGO` - Custom logo URLs
+- Core: `NODE_ENV`, `MONGO_URL`, `PUBLIC_URL`
+- Auth: `JWT_SIGNINGKEY`, `JWT_LOGIN_EXPIRES_IN` (e.g. "1h"), `JWT_AUTHTOKEN_EXPIRES_IN` (e.g. "24h")
+- Email (SMTP): `EMAIL_SERVER_HOST`, `EMAIL_SERVER_PORT`, `EMAIL_SERVER_USER`, `EMAIL_SERVER_PASSWORD`, `EMAIL_FROM`, `EMAIL_DEFAULT_LANGUAGE` (default "en")
+- AI: `OPENAI_APIKEY`, `OPENAI_MODEL`
+- Storage (S3-compatible): `S3_ACCESSKEYID`, `S3_SECRETACCESSKEY`, `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION`, `S3_PREFIX`, `S3_ACL`, `S3_LOCATIONTEMPLATE` (`{path}` placeholder)
+- Branding/theme: `BRANDING_FRANK`, `THEME_BLUE_*` / `THEME_GREEN_*` / `THEME_RED_*` (50–900), `THEME_HORIZONTAL_LOGO`, `THEME_VERTICAL_LOGO`
+- Behavior: `FOLDER_DELETE_MODE` — `DETACH` (default), `CASCADE`, or `PROMPT`
+- Auth: `AUTH_PASSWORD_LOGIN=true` enables username/e-mail + password sign in (default off = e-mail code only)
+
+Server env values that the browser needs are exposed via `GET /api/runtime-config` and read client-side through `getRuntimeConfig()` in `src/lib/runtimeConfig.ts` (cached). Add new client-visible config there rather than using `NEXT_PUBLIC_*`.
 
 ## Architecture
 
-### API Route Structure
+### Three APIs, two locations
 
-Frank uses Next.js 13 App Router with file-based API routing. Routes are organized as:
+| API | Path on disk | URL prefix | Auth |
+|-----|--------------|------------|------|
+| Management (users, spaces) | `src/app/api/user`, `src/app/api/space` | `/api/...` | User JWT |
+| Space (content mgmt for a space) | `src/app/api/space/[spaceid]/...` | `/api/space/{spaceid}/...` | User JWT + space role |
+| Content (published delivery) | `src/app/content/[spaceid]/...` | `/content/{spaceid}/...` | Optional access key |
 
+Note the Content delivery API is **not** under `src/app/api` — it lives at `src/app/content/`.
+
+Space-scoped resources under `src/app/api/space/[spaceid]/`: `content/`, `contenttype/`, `asset/` (incl. image processing via Sharp), `folder/`, `user/` (space users + API keys), `accesskey/`, `webhook/`, `ai/`, `link/`, `trash/`. Also `src/app/api/theme/` and `src/app/api/runtime-config/`.
+
+### Route file convention
+
+Each endpoint directory contains:
+- `route.ts` — only re-exports: `export { GET } from "./get"`
+- `get.ts` / `post.ts` / `put.ts` / `delete.ts` — one handler each. Each file defines its Zod request/response schemas, exports the inferred TS types (e.g. `GetContentResponse`) and a `GET_DOC`/`POST_DOC` etc. constant of type `generateRouteInfoParams`.
+- `doc.ts` — aggregates the method docs: `export const SPACE_CONTENT_DOC = [GET_DOC, POST_DOC]`
+
+**When adding a new endpoint**, you must also import its `*_DOC` array in `src/lib/docs.ts` and add it to the relevant generator (management / space / content) — docs are registered by hand, not auto-discovered. If the route introduces a new path parameter name, add it to `paramsEmumSchema` in `docs.ts`.
+
+Docs UI: `/docs/management`, `/docs/space/[spaceid]`, `/docs/content/[spaceid]` (each with an `api.json` route).
+
+### API utilities (`src/lib/apiUtils.ts`)
+
+Handlers are written as nested callbacks:
+
+```ts
+withUser(req, "any" | "admin", user =>
+  withSpaceRole(user, spaceId, "any" | "owner", role =>
+    withRequestBody(req, Schema, body => ... returnJSON(data, ResponseSchema))))
 ```
-src/app/api/
-├── user/                    # User management (login, profile, tokens)
-├── space/[spaceid]/         # Space-scoped resources
-│   ├── content/             # Content CRUD
-│   ├── contenttype/         # Content type definitions
-│   ├── asset/               # Asset management (with image processing)
-│   ├── folder/              # Folder organization
-│   ├── user/                # Space users and API keys
-│   ├── accesskey/           # Content access keys
-│   ├── webhook/             # Webhooks and events
-│   ├── ai/                  # AI operations (translate, rephrase, tasks)
-│   ├── link/                # Custom menu links
-│   └── trash/               # Trash management
-├── theme/                   # Theme configuration
-└── runtime-config/          # Runtime configuration endpoint
-```
 
-Each endpoint follows a pattern:
-- `route.ts` - Exports HTTP methods (GET, POST, etc.)
-- `get.ts`, `post.ts`, `put.ts`, `delete.ts` - Individual method implementations
-- `doc.ts` - OpenAPI documentation metadata
+- `withContentAccess(req, spaceId, cb)` — for the Content API (validates access keys, incl. draft access)
+- `returnJSON(data, schema)` validates the response against Zod before sending
+- Errors: `returnError()`, `returnNotFound()`, `returnConflict()`, `returnInvalidData()`; error codes in `src/lib/constants.ts`
 
-### Database Layer
+### Database layer
 
-**Models**: `src/models/` - Zod schemas defining data structures
-- All models use Zod for runtime validation
-- Models represent MongoDB documents
+- `src/models/*.ts` — Zod schemas = MongoDB document shapes (note: content type model file is `contentype.ts`)
+- `src/lib/db.ts` — `DatabaseCollection<T>` wrapper; use the pre-built `collections.*` (user, space, spaceUser, contentType, content, contentData, folder, history, trash, aiTask, accessKey, webhook, webhookEvent, asset, assetFolder, migration). Methods: `findOne`, `getById`, `create`, `findMany`, `updateOne`, `updateMany`, `deleteMany`, `aggregate`, `collection()` (raw driver access)
+- Collection names: `dbCollection` enum in `src/lib/constants.ts`
+- `src/lib/mongodb.ts` — client singleton
 
-**Database Access**: `src/lib/db.ts`
-- `DatabaseCollection<T>` - Generic MongoDB collection wrapper
-- `collections` object - Pre-configured collection instances
-- Methods: `findOne`, `getById`, `create`, `findMany`, `updateOne`, `updateMany`, `deleteMany`, `aggregate`
+**Migrations**: `src/migration/migration.ts` runs `Migration1..N` sequentially, skipping versions already recorded in the `migration` collection. It is triggered on login (`src/app/api/user/verify/route.ts`), not at startup. To add one: create `src/migration/migrations/migration_N.ts` that does its work and then `collections.migration.create({ version: N, date: new Date() })`, and register it in `migration.ts`.
 
-**Connection**: `src/lib/mongodb.ts` - MongoDB client singleton
+**Content listing** (`src/app/api/space/[spaceid]/content/get.ts`) returns ALL non-`new` content items without pagination; filtering, search (300 ms debounce) and virtualized rendering (`react-window`) happen client-side. Reintroduce server-side pagination if content sets grow very large.
 
-**Important**: Content listing API (`src/app/api/space/[spaceid]/content/get.ts`) loads ALL content items without pagination. This design choice prioritizes simplicity over scalability - filtering and "Load more" functionality is handled client-side. To mitigate performance impact:
-- Search input uses 300ms debouncing to reduce excessive filtering on keystroke
-- Consider reintroducing server-side pagination if content sets grow very large
+### Authentication flow
 
-### API Utilities (`src/lib/apiUtils.ts`)
+Two sign-in methods; per-user `authMethod` (`otp` default | `password`) on the User model.
 
-Key helper functions for API routes:
+- **OTP (default)**: `POST /api/user/login` emails a code → `POST /api/user/verify` exchanges token+code for a JWT auth token (also runs DB migrations). If password login is enabled and the user is a `password` user, `/login` silently sends no email (same response as unknown email).
+- **Password** (only when `AUTH_PASSWORD_LOGIN=true`, else endpoint returns 404 and everyone is treated as OTP): `POST /api/user/login/password` with `{ login, password }` where `login` is username or e-mail (lowercased). Hash = Node `crypto.scrypt` in `src/lib/password.ts`; stored as `passwordHash` on the user document but **kept out of `UserSchema`** — strip with `toPublicUser()` before returning users (`returnJSON` validates but does not strip unknown keys). Passwords are admin-set only (user admin UI, `PUT/POST /api/user`, or CLI `user-set-password`); min 8 chars; no self-service reset or lockout. `username` is optional, unique, lowercased (`UsernameSchema`), unique sparse index from migration 8. Shared helpers in `src/lib/userAuth.ts`. The login page reads `PASSWORD_LOGIN_ENABLED` from runtime config to pick the default form.
+3. JWT sent on subsequent calls; `src/lib/jwt.ts`
+4. Space permissions via `SpaceUser` (role `owner`/`editor`); global role `admin`/`user` on `User` — global admins bypass space-role checks (treated as `owner`)
+5. Content API: optional access keys (`accesskey/`) gate public/draft content
 
-- `withUser(req, role, callback)` - Authenticates user via JWT, checks role
-- `withSpaceRole(user, spaceId, role, callback)` - Verifies space access
-- `withContentAccess(req, spaceId, callback)` - Validates content access keys
-- `withRequestBody(req, schema, callback)` - Validates request body with Zod
-- `returnJSON(data, schema)` - Validates and returns JSON response
-- `returnError()`, `returnNotFound()`, `returnConflict()`, `returnInvalidData()` - Standard error responses
+### Scheduled jobs
 
-### Authentication Flow
+`src/app/schedule/oneminute/route.ts` (publish/depublish scheduled content) and `src/app/schedule/fiveminute/route.ts` (retry failing webhook events, purge stale `new` content). The Dockerfile installs cron entries that `curl` these on `localhost:3000`. There is no in-process scheduler — outside Docker these must be hit externally.
 
-1. User requests login token via email (passwordless)
-2. User verifies with token to get JWT auth token
-3. JWT auth token used for subsequent API calls
-4. Space-level permissions checked via `SpaceUser` collection
-5. Content API can use optional access keys for public/restricted content
+### Frontend
 
-### Frontend Architecture
+- **UI**: Chakra UI v2 (custom theme colors from `THEME_*` env, served via `/api/theme`), icons from `react-feather`, drag-and-drop via `@dnd-kit`
+- **State**: Zustand `src/stores/appStore.ts` (current user/space, UI language, etc.)
+- **Data fetching**: `src/networking/ApiClient.ts` (wraps `FetchClient`, attaches JWT) + react-query hooks in `src/networking/hooks/*.ts` (`useContent`, `useContentItem`, `useSpaces`, …). Hooks import response types directly from the route files (e.g. `GetContentResponse` from `@/app/api/space/[spaceid]/content/get`), so server and client share one type — keep exporting those types from `get.ts`/`post.ts`.
+- **Routing** (`src/app/(portal)/`): `login/`, `portal/(main)/` (spaces, users), `portal/(space)/spaces/[spaceid]/` with `content/`, `contenttype/`, `asset/`, `settings/`
+- **Components** (`src/components/`): `ContentEditor/`, `FieldEditors/` (one per field type), `FieldValidators/`, `AI/`, `ImageEditor/`
+- **UI i18n**: portal strings live in `src/languages/en.ts` and `sv.ts`; use `const { t } = usePhrases()` from `src/lib/lang.tsx` (`t("key", arg1, arg2)` with `%1`/`%2` placeholders; unknown keys fall back to the key). Add new strings to both language files. This is separate from *content* languages (`SpaceLanguageEnum` in `src/models/space.ts`).
+- **Emails**: React Email templates in `src/emails/`, sent through `src/lib/mail.tsx`
+- **Modules**: optional per-space features declared in `src/lib/spaceModules.tsx` (currently `translation`); content owned by a module is flagged `managedByModule`
 
-**UI Framework**: Chakra UI v2 with custom theme colors
-**State Management**: Zustand (`src/stores/appStore.ts`)
-**Structure**:
-- `src/app/(portal)/` - Main portal UI
-  - `login/` - Authentication pages
-  - `portal/(main)/` - Top-level navigation (spaces, users)
-  - `portal/(space)/spaces/[spaceid]/` - Space-specific views
-    - `content/` - Content management
-    - `contenttype/` - Content type builder
-    - `asset/` - Asset library
-    - `settings/` - Space settings with nested layouts
+### Content model
 
-**Components**: `src/components/`
-- `ContentEditor/` - Main content editing interface
-- `FieldEditors/` - Specialized editors for different field types (String, Number, Boolean, Asset, Reference, Block, etc.)
-- `FieldValidators/` - Validation components (Required, MinLength, MaxLength, etc.)
-- `AI/` - AI-powered features (translate, rephrase, check)
+1. **Content Type** — schema with fields (`src/models/contentype.ts`, `field.ts`, `datatype.ts`)
+2. **Content** — metadata: status, dates, folder, references
+3. **Content Data** — field values, one document per language; history kept in `contentdatahistory`
+4. Field types: String, Number, Boolean, Asset, AssetArray, Reference, ReferenceArray, Object, ObjectArray, Block, Table
 
-### Content Model
-
-Frank uses a flexible content type system:
-
-1. **Content Type** - Schema definition with fields
-2. **Content** - Metadata (status, dates, references)
-3. **Content Data** - Actual field values, versioned by language
-4. **Field Types**: String, Number, Boolean, Asset, AssetArray, Reference, ReferenceArray, Object, ObjectArray, Block, Table
-
-Content lifecycle: `new` → `draft` → `published`
-
-### OpenAPI Documentation
-
-Auto-generated OpenAPI docs available at:
-- `/docs/management` - Management API (users, spaces)
-- `/docs/space/[spaceid]` - Space API (content management)
-- `/docs/content/[spaceid]` - Content API (published content delivery)
-
-Documentation generator: `src/lib/docs.ts`
-Each route exports a `*_DOC` constant for OpenAPI spec generation
+Lifecycle: `new` (unsaved, auto-purged after a day) → `draft` → `published`; scheduled publish/depublish handled by the one-minute job. Deleted content goes to `trash` and can be restored.
 
 ## Key Domain Concepts
 
-- **Space**: Isolated workspace with content types, content, assets, and users
-- **Content Type**: Schema definition for content (similar to database table)
-- **Content**: Instance of a content type
-- **Asset**: Files (images, documents) stored in S3-compatible storage
-- **Folder**: Hierarchical organization for content and assets
-- **Access Key**: Token for public/restricted content API access
-- **Space User**: User with role in a specific space (owner/member)
-- **Webhook**: HTTP callbacks for content events
-- **Link**: Custom menu items (external or embedded)
-- **Module**: Optional features (e.g., translation module)
+- **Space**: isolated workspace with its own content types, content, assets, users, access keys, webhooks, links, modules
+- **Folder** / **Asset Folder**: hierarchical organization for content and assets respectively
+- **Access Key**: token for Content API access (can be granted draft access)
+- **Space User**: user with role in a space (owner/editor); users with `type: "key"` are API keys (`src/models/user.ts`)
+- **Webhook**: HTTP callbacks on content events; failed deliveries are retried by the five-minute job
+- **Link**: custom side-menu items (external URL or embedded)
 
 ## Path Alias
 
-`@/*` maps to `src/*` (configured in `tsconfig.json`)
+`@/*` → `src/*` (`tsconfig.json`; also configured for `ts-node` in the CLI).
 
-## Docker
+## Docker / CI
 
-Dockerfile includes:
-- Node.js 16 with libvips (for Sharp image processing)
-- Cron setup for scheduled tasks (configured to call `/schedule/oneminute` every minute and `/schedule/fiveminute` every 5 minutes)
-- Production build with Next.js
-
-**Note**: Schedule endpoints referenced in Dockerfile may need to be implemented if scheduled tasks are required.
+- `Dockerfile`: Node 16 + libvips (Sharp), installs the cron entries above, `npm run build`, runs cron + `npm start`
+- `Jenkinsfile`: builds and pushes the Docker image to ECR on `develop` and `main` branches (tag `branch-timestamp-sha`, optional semver tag on `main`)

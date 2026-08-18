@@ -3,7 +3,8 @@ import { PostUserRequest, PostUserResponse } from "@/app/api/user/post"
 import { Empty } from "@/components/Empty"
 import { SelectionList } from "@/components/SelectionList"
 import TextInput from "@/components/TextInput"
-import { User, UserRole } from "@/models/user"
+import { PasswordSchema, User, UserAuthMethod, UserRole, UsernameSchema } from "@/models/user"
+import { getRuntimeConfig } from "@/lib/runtimeConfig"
 import { apiClient } from "@/networking/ApiClient"
 import { useUsers } from "@/networking/hooks/user"
 import { Box, Button, Center, Container, Flex, HStack, Heading, Spinner, Table, Tag, Tbody, Td, Th, Thead, Tr, VStack, useToast } from "@chakra-ui/react"
@@ -25,11 +26,21 @@ export default function Home({ params }: { params: {} }) {
     const [createRole, setCreateRole] = useState<UserRole>("user")
     const [createName, setCreateName] = useState<string>("")
     const [createEmail, setCreateEmail] = useState<string>("")
+    const [createAuthMethod, setCreateAuthMethod] = useState<UserAuthMethod>("otp")
+    const [createUsername, setCreateUsername] = useState<string>("")
+    const [createPassword, setCreatePassword] = useState<string>("")
+    const [passwordLoginEnabled, setPasswordLoginEnabled] = useState<boolean>(false)
 
     const [createLoading, setCreateLoading] = useState<boolean>(false)
 
     const [nameValid, setNameValid] = useState<boolean>(true)
     const [emailValid, setEmailValid] = useState<boolean>(true)
+    const [usernameValid, setUsernameValid] = useState<boolean>(true)
+    const [passwordValid, setPasswordValid] = useState<boolean>(true)
+
+    useEffect(() => {
+        getRuntimeConfig().then((config) => setPasswordLoginEnabled(config.PASSWORD_LOGIN_ENABLED))
+    }, [])
 
     const toast = useToast()
 
@@ -74,9 +85,18 @@ export default function Home({ params }: { params: {} }) {
                     name: createName,
                     email: createEmail,
                     role: createRole,
+                    ...(passwordLoginEnabled && createAuthMethod === "password"
+                        ? {
+                              authMethod: createAuthMethod,
+                              username: createUsername.trim().toLowerCase(),
+                              password: createPassword,
+                          }
+                        : {}),
                 },
             })
             setCreateLoading(false)
+            setCreatePassword("")
+            setCreateUsername("")
             queryClient.invalidateQueries([["users"]])
             toast({
                 title: "User created",
@@ -88,7 +108,7 @@ export default function Home({ params }: { params: {} }) {
 
             if (ex.code === 409) {
                 toast({
-                    title: "User already exists",
+                    title: "User with that email or username already exists",
                     status: "warning",
                     position: "bottom-right",
                 })
@@ -173,12 +193,56 @@ export default function Home({ params }: { params: {} }) {
                                         placeholder="Select role"
                                     ></TextInput>
 
+                                    {passwordLoginEnabled && (
+                                        <TextInput
+                                            subject="Sign in method"
+                                            type="select"
+                                            options={[
+                                                { text: "Code sent to e-mail", key: "otp" },
+                                                { text: "Username and password", key: "password" },
+                                            ]}
+                                            value={createAuthMethod}
+                                            disabled={createLoading}
+                                            onChange={(value) => setCreateAuthMethod(value as UserAuthMethod)}
+                                        ></TextInput>
+                                    )}
+
+                                    {passwordLoginEnabled && createAuthMethod === "password" && (
+                                        <>
+                                            <TextInput
+                                                subject="Username"
+                                                description="Optional. The user can always sign in with their e-mail address as well."
+                                                value={createUsername}
+                                                disabled={createLoading}
+                                                onValidation={setUsernameValid}
+                                                onChange={setCreateUsername}
+                                                validate={UsernameSchema.or(z.literal(""))}
+                                                placeholder="john.doe"
+                                            ></TextInput>
+                                            <TextInput
+                                                subject="Password"
+                                                description="Minimum 8 characters. Share it with the user; it is not sent by e-mail."
+                                                type="password"
+                                                value={createPassword}
+                                                disabled={createLoading}
+                                                onValidation={setPasswordValid}
+                                                onChange={setCreatePassword}
+                                                validate={PasswordSchema}
+                                            ></TextInput>
+                                        </>
+                                    )}
+
                                     <Flex justifyContent="flex-end" w="100%">
                                         <Button
                                             colorScheme={"green"}
                                             w="150px"
                                             isLoading={createLoading}
-                                            isDisabled={!nameValid || !emailValid || createLoading}
+                                            isDisabled={
+                                                !nameValid ||
+                                                !emailValid ||
+                                                createLoading ||
+                                                (passwordLoginEnabled && createAuthMethod === "password" && (!usernameValid || !passwordValid || !createPassword))
+                                            }
                                             onClick={async () => {
                                                 create(createName, createEmail, createRole)
                                             }}
