@@ -13,6 +13,8 @@ export enum errorCodes {
     invalidResponseData = 1,
     invalidRequestBody = 2,
     invalidCodeOrToken = 3,
+    invalidCredentials = 4,
+    passwordLoginDisabled = 5,
     forbidden = 403,
     unauthorized = 401,
     notFound = 404,

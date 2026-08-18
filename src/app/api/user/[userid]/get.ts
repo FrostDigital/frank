@@ -3,7 +3,7 @@ import { dbCollection } from "@/lib/constants"
 import { collections } from "@/lib/db"
 import { generateRouteInfoParams } from "@/lib/docs"
 import { SpaceUserRoleEnum } from "@/models/spaceuser"
-import { UserSchema } from "@/models/user"
+import { UserSchema, toPublicUser } from "@/models/user"
 import { z } from "zod"
 
 export const UserSpaceSchema = z.object({
@@ -54,7 +54,7 @@ export async function GET(req: Request, context: { params: { userid: string } })
             },
         ])
 
-        return returnJSON<GetUserItemResponse>({ ...user, spaces }, GetUserItemResponseSchema)
+        return returnJSON<GetUserItemResponse>({ ...toPublicUser(user), spaces }, GetUserItemResponseSchema)
     })
 }
 

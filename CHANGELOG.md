@@ -1,3 +1,6 @@
+## 0.0.15
+- Feature: Optional username + password sign in (`AUTH_PASSWORD_LOGIN=true`). Sign in method is selected per user in user admin; passwords are set by admins (portal or CLI `user-set-password`)
+
 ## 0.0.13
 - Remember folder selection when returning from editing content and
 

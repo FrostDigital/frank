@@ -1,6 +1,7 @@
 import { USER_USERID_DOC } from "@/app/api/user/[userid]/doc";
 import { USER_DOC } from "@/app/api/user/doc";
 import { USER_LOGIN_DOC } from "@/app/api/user/login/doc";
+import { USER_LOGIN_PASSWORD_DOC } from "@/app/api/user/login/password/doc";
 import { OpenAPIRegistry, OpenApiGeneratorV3, RouteConfig, extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import { ZodError, ZodObject, ZodOptional, ZodString, any, z } from "zod";
 import { errorResponseSchema } from "./apiUtils";
@@ -368,6 +369,7 @@ export function generateFrankDocs() {
         ...USER_DOC,
         ...USER_USERID_DOC,
         ...USER_LOGIN_DOC,
+        ...USER_LOGIN_PASSWORD_DOC,
         ...USER_VERIFY_DOC,
         ...USER_PROFILE_DOC,
         ...USER_TOKEN_DOC,
@@ -401,6 +403,7 @@ export function generateSpaceDocs(spaceId: string) {
 
     let allRoutes: generateRouteInfoParams[] = [
         ...USER_LOGIN_DOC,
+        ...USER_LOGIN_PASSWORD_DOC,
         ...USER_VERIFY_DOC,
         ...SPACE_ACCESSKEY_DOC,
         ...SPACE_ACCESSKEY_KEYID_DOC,

@@ -8,6 +8,7 @@ import { jwtType, sign } from "@/lib/jwt"
 import { v4 as uuidv4 } from "uuid"
 import { collections } from "@/lib/db"
 import { sendEmailSignin } from "@/lib/mail"
+import { isPasswordLoginEnabled } from "@/lib/password"
 
 
 const requestSchema = z.object({
@@ -36,7 +37,10 @@ export async function POST(req: Request) {
 
         const token = sign(jwtType.login, { userId }, { expiresIn: process.env.JWT_LOGIN_EXPIRES_IN, signingKey: code.toString() })
 
-        if (!user) {
+        // Users configured for password login can not sign in with an email code.
+        // Respond exactly like for an unknown email so the endpoint does not reveal account details.
+        const passwordOnly = isPasswordLoginEnabled() && user?.authMethod === "password"
+        if (!user || passwordOnly) {
             return returnJSON({ token }, responseSchema)
         }
         try {
